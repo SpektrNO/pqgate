@@ -59,6 +59,9 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -72,8 +75,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           tag="${GITHUB_REF_NAME}"
-          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --title "$tag" --generate-notes
+          notes="$(git tag -l --format='%(contents)' "$tag")"
+          if [[ -z "${notes//[$' \t\n']/}" ]]; then
+            notes="$tag"
           fi
+
+          draft="$(gh api "repos/${GITHUB_REPOSITORY}/releases" --paginate --jq --arg tag "$tag" '.[] | select(.tag_name == $tag) | .draft')"
+          if [[ -z "$draft" ]]; then
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --title "$tag" --notes "$notes" --draft
+          elif [[ "$draft" != "true" ]]; then
+            echo "pqgate: $tag is already published and immutable; cut a new tag" >&2
+            exit 1
+          fi
+
           gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber dist/pqgate-* dist/SHA256SUMS
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest

@@ -103,7 +103,7 @@ jobs:
 
 Useful inputs: `command` (`scan`, `baseline`, `gate`, `policy`, or `sync`), `paths`, `baseline`, `shelf-years`, `strict-hndl`, `json`, `policy`, and `as-of`.
 
-A `v*` tag runs `.github/workflows/release.yml`, which builds Linux, macOS, and Windows binaries for x86_64 and ARM64 and attaches them to the GitHub release. `.github/workflows/ci.yml` runs fmt, clippy, and tests on this repository.
+A `v*` tag runs `.github/workflows/release.yml`, which builds Linux, macOS, and Windows binaries for x86_64 and ARM64, attaches them to a draft GitHub release with `SHA256SUMS`, and then publishes that draft. `.github/workflows/ci.yml` runs fmt, clippy, and tests on this repository.
 
 ## Development
 
