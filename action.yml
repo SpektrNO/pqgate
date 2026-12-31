@@ -1,0 +1,100 @@
+name: pqgate
+description: >
+  Fail the job when a pull request introduces a cryptographic configuration
+  the active transition policy blocks.
+inputs:
+  command:
+    description: "scan, baseline, gate, policy, or sync"
+    required: false
+    default: gate
+  paths:
+    description: "Space-separated files or repository roots to scan"
+    required: false
+    default: .
+  baseline:
+    description: "Baseline JSON written by `pqgate baseline` and committed in the scanned repo"
+    required: false
+    default: pqgate-baseline.json
+  shelf-years:
+    description: "Years the data must stay secret. Empty means unknown."
+    required: false
+    default: ""
+  strict-hndl:
+    description: "When true, also fail new high harvest-now-decrypt-later findings"
+    required: false
+    default: "false"
+  json:
+    description: "When true, `scan` prints findings as JSON"
+    required: false
+    default: "false"
+  policy:
+    description: "Policy id, policy file, or NIST catalog JSON"
+    required: false
+    default: ""
+  as-of:
+    description: "Evaluate the policy on this YYYY-MM-DD date"
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Install Rust
+      uses: dtolnay/rust-toolchain@stable
+    - name: Install pqgate
+      shell: bash
+      run: cargo install --path "${{ github.action_path }}" --locked --force
+    - name: Run pqgate
+      shell: bash
+      env:
+        PQGATE_COMMAND: ${{ inputs.command }}
+        PQGATE_PATHS: ${{ inputs.paths }}
+        PQGATE_BASELINE: ${{ inputs.baseline }}
+        PQGATE_SHELF_YEARS: ${{ inputs.shelf-years }}
+        PQGATE_STRICT: ${{ inputs.strict-hndl }}
+        PQGATE_JSON: ${{ inputs.json }}
+        PQGATE_POLICY: ${{ inputs.policy }}
+        PQGATE_AS_OF: ${{ inputs.as-of }}
+      run: |
+        set -euo pipefail
+        args=()
+        if [[ -n "$PQGATE_POLICY" ]]; then
+          args+=(--policy "$PQGATE_POLICY")
+        fi
+        if [[ -n "$PQGATE_AS_OF" ]]; then
+          args+=(--as-of "$PQGATE_AS_OF")
+        fi
+        args+=("$PQGATE_COMMAND")
+        if [[ -n "$PQGATE_SHELF_YEARS" ]]; then
+          args+=(--shelf-years "$PQGATE_SHELF_YEARS")
+        fi
+        case "$PQGATE_COMMAND" in
+          scan)
+            if [[ "$PQGATE_JSON" == "true" ]]; then
+              args+=(--json)
+            fi
+            ;;
+          baseline)
+            args+=(-o "$PQGATE_BASELINE")
+            if [[ "$PQGATE_STRICT" == "true" ]]; then
+              args+=(--strict-hndl)
+            fi
+            ;;
+          gate)
+            args+=(--baseline "$PQGATE_BASELINE")
+            if [[ "$PQGATE_STRICT" == "true" ]]; then
+              args+=(--strict-hndl)
+            fi
+            ;;
+          policy|sync)
+            ;;
+          *)
+            echo "pqgate: unknown command '$PQGATE_COMMAND'" >&2
+            exit 2
+            ;;
+        esac
+        read -r -a path_args <<< "$PQGATE_PATHS"
+        if [[ "$PQGATE_COMMAND" == "scan" || "$PQGATE_COMMAND" == "baseline" || "$PQGATE_COMMAND" == "gate" ]]; then
+          pqgate "${args[@]}" "${path_args[@]}"
+        else
+          pqgate "${args[@]}"
+        fi

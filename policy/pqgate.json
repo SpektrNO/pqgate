@@ -1,0 +1,215 @@
+{
+  "id": "nist-2026-12-30",
+  "source": "NIST Cryptographic Algorithm Transitions catalog, dataset 0.1.0, updated 2026-12-30",
+  "catalog": "nist/crypto-status.json",
+  "catalog_url": "https://csrc.nist.gov/csrc/media/Projects/crypto-transitions/data/crypto-status.json",
+  "gate": {
+    "block_statuses": ["disallowed"],
+    "block_deprecated_below_bits": 384,
+    "block_agility": ["hardcoded", "legacy"]
+  },
+  "rules": [
+    {
+      "id": "hybrid-kem",
+      "pattern": "\\b(?:X25519|SecP256r1|SecP384r1)MLKEM\\d+\\b",
+      "algorithm": "hybrid ML-KEM",
+      "role": "key-establishment",
+      "hndl": "resistant",
+      "agility": "hybrid",
+      "summary": "Hybrid key establishment. A recorded session stays closed if either half holds.",
+      "curve_bits": 256,
+      "hybrid": true,
+      "nist": { "record": "ml-kem", "use": "key-establish" }
+    },
+    {
+      "id": "ml-kem",
+      "pattern": "\\bML-KEM-\\d+\\b|\\bML_KEM_\\d+\\b",
+      "algorithm": "ML-KEM",
+      "role": "key-establishment",
+      "hndl": "resistant",
+      "agility": "post-quantum",
+      "summary": "Post-quantum key establishment. Not a harvest-now-decrypt-later candidate.",
+      "nist": { "record": "ml-kem", "use": "key-establish" }
+    },
+    {
+      "id": "ml-dsa",
+      "pattern": "\\bML-DSA-\\d+\\b|\\bML_DSA_\\d+\\b",
+      "algorithm": "ML-DSA",
+      "role": "signature",
+      "hndl": "none",
+      "agility": "post-quantum",
+      "summary": "Post-quantum signature. This stops future forgery, not decryption of old ciphertext.",
+      "nist": { "record": "ml-dsa", "use": "sign" }
+    },
+    {
+      "id": "slh-dsa",
+      "pattern": "\\bSLH-DSA(?:-[A-Z0-9]+)+\\b",
+      "algorithm": "SLH-DSA",
+      "role": "signature",
+      "hndl": "none",
+      "agility": "post-quantum",
+      "summary": "Stateless hash-based signature. Approved post-quantum signature scheme.",
+      "nist": { "record": "slh-dsa", "use": "sign" }
+    },
+    {
+      "id": "tls-rsa-key-transport",
+      "pattern": "\\bTLS_RSA_WITH_[A-Z0-9_]+\\b",
+      "algorithm": "RSA key transport",
+      "role": "key-establishment",
+      "hndl": "candidate",
+      "agility": "legacy",
+      "summary": "Static RSA key transport. Recorded ciphertext is a harvest-now-decrypt-later candidate, and the suite is pinned.",
+      "nist": { "record": "rsa-ke-nonconforming", "use": "ke-initiate" }
+    },
+    {
+      "id": "legacy-cipher",
+      "pattern": "\\b(?:RC4|3DES|DES-CBC3-SHA|DES-CBC)\\b",
+      "algorithm": "legacy cipher",
+      "role": "bulk-cipher",
+      "hndl": "candidate",
+      "agility": "legacy",
+      "summary": "Retired cipher. Non-agile, and unsuitable for data that must stay secret.",
+      "nist": { "record": "tdea", "use": "encrypt" }
+    },
+    {
+      "id": "aes-cbc",
+      "pattern": "\\bAES-?(?:128|192|256)-CBC\\b",
+      "algorithm": "AES-CBC",
+      "role": "bulk-cipher",
+      "hndl": "follows-key-establishment",
+      "agility": "legacy",
+      "summary": "CBC rather than an AEAD. Non-agile configuration; confidentiality still follows the key establishment.",
+      "nist": { "record": "cbc", "use": "encrypt", "parameters": { "block_cipher": ["AES"] } }
+    },
+    {
+      "id": "pinned-openssl-suite",
+      "pattern": "\\b(?:ECDHE|DHE)-(?:RSA|ECDSA)-AES(?:128|256)-GCM-SHA(?:256|384)\\b",
+      "algorithm": "pinned TLS cipher suite",
+      "role": "configuration",
+      "hndl": "candidate",
+      "agility": "hardcoded",
+      "summary": "A single classical cipher suite is pinned. No room to negotiate a post-quantum key establishment."
+    },
+    {
+      "id": "set-ciphers-literal",
+      "pattern": "set_ciphers\\s*\\(\\s*[\"'][^\"']+[\"']",
+      "algorithm": "hardcoded cipher list",
+      "role": "configuration",
+      "hndl": "candidate",
+      "agility": "hardcoded",
+      "summary": "Cipher list is a string literal. Callers cannot add a hybrid or post-quantum suite without a code change."
+    },
+    {
+      "id": "tls-version-pin",
+      "pattern": "\\bPROTOCOL_TLSv1(?:_1|_2)?\\b|\\bOP_NO_TLSv1_3\\b|\\bVersionTLS1[02]\\b|^[ \\t]*ssl_protocols\\b(?![^;\\n]*TLSv1\\.3)[^;\\n]*",
+      "algorithm": "pinned TLS version",
+      "role": "configuration",
+      "hndl": "candidate",
+      "agility": "hardcoded",
+      "summary": "TLS version is pinned below negotiation that could include a hybrid key establishment."
+    },
+    {
+      "id": "default-tls",
+      "pattern": "ssl\\.SSLContext\\s*\\([^)\\n]*\\)|ssl\\.create_default_context\\s*\\(|\\bPROTOCOL_TLS(?:_SERVER|_CLIENT)?\\b|wss://|[\"']wss[\"']|^[ \\t]*ssl_protocols\\b[^;\\n]*TLSv1\\.3|^[ \\t]*ssl_certificate\\b",
+      "algorithm": "TLS default key establishment",
+      "role": "key-establishment",
+      "hndl": "candidate",
+      "agility": "negotiated",
+      "summary": "TLS is enabled without a named key-establishment group. Library and server defaults are classical, so recorded traffic stays a harvest-now-decrypt-later candidate until a hybrid group is set."
+    },
+    {
+      "id": "aes-gcm",
+      "pattern": "\\bAES-?(?:128|256)-GCM\\b|\\bAESGCM\\b",
+      "algorithm": "AES-GCM",
+      "role": "bulk-cipher",
+      "hndl": "follows-key-establishment",
+      "agility": "negotiated",
+      "summary": "Bulk cipher. Harvest-now-decrypt-later applies to the key establishment, not to AES-GCM itself.",
+      "nist": { "record": "gcm", "use": "encrypt" }
+    },
+    {
+      "id": "ed25519",
+      "pattern": "\\bEd25519|\\bEdDSA\\b",
+      "algorithm": "Ed25519",
+      "role": "signature",
+      "hndl": "none",
+      "agility": "negotiated",
+      "summary": "Classical signature on a curve shorter than 384 bits. Deprecated now; disallowed after 2027-12-31 except legacy verification.",
+      "curve_bits": 255,
+      "nist": { "record": "eddsa", "use": "sign", "parameters": { "curve": ["edwards25519"] } }
+    },
+    {
+      "id": "ecdsa-p256",
+      "pattern": "\\b(?:ECDSA|prime256v1|secp256r1|P-256|P-224|ES256)\\b",
+      "algorithm": "ECDSA P-256",
+      "role": "signature",
+      "hndl": "none",
+      "agility": "negotiated",
+      "summary": "Classical certificate or signature algorithm on a curve shorter than 384 bits. Deprecated now; disallowed after 2027-12-31 except legacy verification.",
+      "curve_bits": 256,
+      "nist": { "record": "ecdsa", "use": "sign", "parameters": { "curve": ["P-256"] } }
+    },
+    {
+      "id": "ecdsa-p384",
+      "pattern": "\\b(?:secp384r1|P-384|P-521)\\b",
+      "algorithm": "ECDSA P-384",
+      "role": "signature",
+      "hndl": "none",
+      "agility": "negotiated",
+      "summary": "Classical signature on a curve of at least 384 bits. Acceptable for now; deprecated after 2028-12-31.",
+      "curve_bits": 384,
+      "nist": { "record": "ecdsa", "use": "sign", "parameters": { "curve": ["P-384"] } }
+    },
+    {
+      "id": "dsa",
+      "pattern": "\\bDSA\\b",
+      "algorithm": "DSA",
+      "role": "signature",
+      "hndl": "none",
+      "agility": "legacy",
+      "summary": "DSA signature generation is disallowed.",
+      "nist": { "record": "dsa", "use": "sign" }
+    },
+    {
+      "id": "rsa-2048",
+      "pattern": "\\bRSA(?:-?(?:2048|3072|4096))?\\b",
+      "algorithm": "RSA",
+      "role": "signature",
+      "hndl": "none",
+      "agility": "negotiated",
+      "summary": "RSA of 2048 bits or more. Acceptable for now; deprecated after 2028-12-31.",
+      "nist": { "record": "rsassa-pkcs1-v1_5", "use": "sign", "parameters": { "modulus_bits": { "gte": 2048 } } }
+    },
+    {
+      "id": "classical-ecdh",
+      "pattern": "\\b(?:ECDHE|X25519|ECDH)\\b",
+      "algorithm": "classical elliptic-curve key establishment",
+      "role": "key-establishment",
+      "hndl": "candidate",
+      "agility": "negotiated",
+      "summary": "Standalone elliptic-curve key establishment shorter than 384 bits. Deprecated now; recorded ciphertext is a harvest-now-decrypt-later candidate.",
+      "curve_bits": 256,
+      "nist": { "record": "ecdh", "use": "ke-initiate", "parameters": { "curve": ["P-256"] } }
+    },
+    {
+      "id": "classical-ffdh",
+      "pattern": "\\bDHE\\b",
+      "algorithm": "classical finite-field key establishment",
+      "role": "key-establishment",
+      "hndl": "candidate",
+      "agility": "negotiated",
+      "summary": "Finite-field Diffie-Hellman. Safe-prime groups of 2048 bits or more stay acceptable until 2028-12-31; FIPS 186-type groups are disallowed.",
+      "nist": { "record": "ffdh", "use": "ke-initiate", "parameters": { "p_bits": { "gte": 2048 }, "domain_parameters": ["safe-prime"] } }
+    },
+    {
+      "id": "ike-weak-dh",
+      "pattern": "\\b(?:ike[-_ ]?groups?\\s*[:=]?\\s*(?:22|23|24)|diffie-hellman-group1-sha1)\\b",
+      "algorithm": "weak DH group",
+      "role": "key-establishment",
+      "hndl": "candidate",
+      "agility": "legacy",
+      "summary": "IKE groups 22-24 and similar weak finite-field groups are disallowed.",
+      "nist": { "record": "ffc-ka-nonconforming", "use": "ke-initiate" }
+    }
+  ]
+}
