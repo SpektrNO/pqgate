@@ -36,12 +36,16 @@ AST scanning is what makes a note such as `// Do not use RSA-2048` stay out of t
 
 ## Install and run locally
 
-The crate builds with a current stable Rust toolchain.
+Clone the public repository and build with a current stable Rust toolchain:
 
 ```bash
+git clone https://github.com/SpektrNO/pqgate.git
+cd pqgate
 cargo build --release --locked
 ./target/release/pqgate --help
 ```
+
+Tagged GitHub releases also publish platform binaries. Download the asset for your OS and architecture, then check it against `SHA256SUMS`.
 
 From a checkout you can also run the CLI through Cargo:
 
@@ -79,7 +83,7 @@ Exit status is `0` for a successful scan or a clean gate, `1` when `gate` finds 
 
 ## GitHub Action
 
-This repository is private, so a consuming repository needs access to `SpektrNO/pqgate`. Pin a `v*` tag. When that tag’s `action.yml` includes the release download, the Action fetches the matching platform binary and checks it against `SHA256SUMS`. If no matching asset exists, it builds from source. The published `v0.1.0` Action builds from source.
+Any repository can call this Action. Pin a `v*` tag. The Action downloads that tag’s platform binary and checks it against `SHA256SUMS`. If no matching asset exists, it builds from source.
 
 Commit `pqgate-baseline.json` in the scanned repository, then run the default `gate` command on pull requests:
 
@@ -94,7 +98,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: SpektrNO/pqgate@v0.1.0
+      - uses: SpektrNO/pqgate@v0.2.1
         with:
           command: gate
           paths: .
