@@ -38,11 +38,81 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Install Rust
-      uses: dtolnay/rust-toolchain@stable
-    - name: Install pqgate
+    - name: Download pqgate
+      id: download
       shell: bash
-      run: cargo install --path "${{ github.action_path }}" --locked --force
+      env:
+        GH_TOKEN: ${{ github.token }}
+        ACTION_REPOSITORY: ${{ github.action_repository }}
+        ACTION_REF: ${{ github.action_ref }}
+      run: |
+        set -euo pipefail
+        dest="$RUNNER_TEMP/pqgate-bin"
+        mkdir -p "$dest"
+        echo "dest=$dest" >> "$GITHUB_OUTPUT"
+        echo "$dest" >> "$GITHUB_PATH"
+
+        asset=""
+        case "${RUNNER_OS}-${RUNNER_ARCH}" in
+          Linux-X64) asset="pqgate-x86_64-unknown-linux-gnu" ;;
+          Linux-ARM64) asset="pqgate-aarch64-unknown-linux-gnu" ;;
+          macOS-X64) asset="pqgate-x86_64-apple-darwin" ;;
+          macOS-ARM64) asset="pqgate-aarch64-apple-darwin" ;;
+          Windows-X64) asset="pqgate-x86_64-pc-windows-msvc.exe" ;;
+          Windows-ARM64) asset="pqgate-aarch64-pc-windows-msvc.exe" ;;
+        esac
+
+        tag="${ACTION_REF#refs/tags/}"
+        bin="pqgate"
+        if [[ "${RUNNER_OS}" == "Windows" ]]; then
+          bin="pqgate.exe"
+        fi
+
+        if [[ -z "$asset" || "$tag" != v* ]]; then
+          echo "built=true" >> "$GITHUB_OUTPUT"
+          echo "pqgate: no tagged release binary for ref '$ACTION_REF'; building from source"
+          exit 0
+        fi
+
+        downloaded=0
+        if gh release download "$tag" --repo "$ACTION_REPOSITORY" --dir "$dest" --pattern "$asset" --pattern SHA256SUMS; then
+          downloaded=1
+        else
+          base="https://github.com/${ACTION_REPOSITORY}/releases/download/${tag}"
+          if curl -fsSL -o "$dest/$asset" "$base/$asset" && curl -fsSL -o "$dest/SHA256SUMS" "$base/SHA256SUMS"; then
+            downloaded=1
+          fi
+        fi
+        if [[ "$downloaded" -eq 0 ]]; then
+          echo "built=true" >> "$GITHUB_OUTPUT"
+          echo "pqgate: could not download $asset from $ACTION_REPOSITORY@$tag; building from source"
+          exit 0
+        fi
+
+        (
+          cd "$dest"
+          grep "  ${asset}$" SHA256SUMS | sha256sum -c -
+        )
+        mv "$dest/$asset" "$dest/$bin"
+        chmod +x "$dest/$bin" || true
+        echo "built=false" >> "$GITHUB_OUTPUT"
+    - name: Install Rust
+      if: steps.download.outputs.built == 'true'
+      uses: dtolnay/rust-toolchain@stable
+    - name: Build pqgate
+      if: steps.download.outputs.built == 'true'
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        DEST: ${{ steps.download.outputs.dest }}
+      run: |
+        set -euo pipefail
+        cargo install --path "$ACTION_PATH" --locked --force --root "$DEST"
+        if [[ -x "$DEST/bin/pqgate" ]]; then
+          mv "$DEST/bin/pqgate" "$DEST/pqgate"
+        elif [[ -f "$DEST/bin/pqgate.exe" ]]; then
+          mv "$DEST/bin/pqgate.exe" "$DEST/pqgate.exe"
+        fi
     - name: Run pqgate
       shell: bash
       env:

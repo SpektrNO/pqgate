@@ -1,0 +1,79 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: build ${{ matrix.asset }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            asset: pqgate-x86_64-unknown-linux-gnu
+            bin: pqgate
+          - os: ubuntu-24.04-arm
+            asset: pqgate-aarch64-unknown-linux-gnu
+            bin: pqgate
+          - os: macos-15-intel
+            asset: pqgate-x86_64-apple-darwin
+            bin: pqgate
+          - os: macos-latest
+            asset: pqgate-aarch64-apple-darwin
+            bin: pqgate
+          - os: windows-latest
+            asset: pqgate-x86_64-pc-windows-msvc.exe
+            bin: pqgate.exe
+          - os: windows-11-arm
+            asset: pqgate-aarch64-pc-windows-msvc.exe
+            bin: pqgate.exe
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build
+        run: cargo build --release --locked
+      - name: Stage binary
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp "target/release/${{ matrix.bin }}" "dist/${{ matrix.asset }}"
+          if [[ "${{ runner.os }}" != "Windows" ]]; then
+            chmod +x "dist/${{ matrix.asset }}"
+          fi
+          "dist/${{ matrix.asset }}" policy
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: dist/${{ matrix.asset }}
+          if-no-files-found: error
+
+  publish:
+    name: publish release assets
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Write checksums
+        run: |
+          cd dist
+          sha256sum pqgate-* > SHA256SUMS
+          cat SHA256SUMS
+      - name: Upload to the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --title "$tag" --generate-notes
+          fi
+          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber dist/pqgate-* dist/SHA256SUMS

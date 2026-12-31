@@ -1,40 +1,116 @@
 # pqgate
 
-pqgate is a command-line tool and a GitHub Action that scans repositories for cryptographic constructions which would block a later move to post-quantum cryptography. Source files are parsed with Tree-sitter, so comments and documentation strings are ignored and a same-file constant passed into a call is matched at the call.
+`pqgate` is a command-line tool and a GitHub Action that finds cryptographic constructions which make a later move to post-quantum cryptography harder. It inventories those constructions, records a baseline, and fails a check when a change introduces a configuration the active transition policy blocks.
 
-The gate fails when a pull request introduces a configuration the active policy blocks: disallowed algorithms, deprecated curves shorter than 384 bits (`P-256`, `Ed25519`, and related), pinned cipher lists, and TLS versions that cannot negotiate a hybrid group. RSA-2048 and `P-384` stay inventory until their catalog dates say otherwise. Hybrid ML-KEM and the approved PQC signatures stay allowed.
+Detection patterns and NIST transition dates live in a versioned policy. The scanner applies that policy to source and configuration files. Programming languages are parsed with Tree-sitter, so comments and Python documentation strings are ignored, and a same-file string constant passed into a call is matched at the call. Configuration files keep comment-stripped line matching.
 
-Detection rules and NIST transition dates live in a versioned policy, not in the binary's control flow. When NIST publishes a new catalog, `pqgate sync` refreshes the local policy. `--as-of` evaluates the same catalog on another date, so a 2028 disallowance can be tested before that day arrives.
+The bundled policy follows NIST’s 2026-12-30 catalog. The gate currently blocks disallowed algorithms, deprecated curves shorter than 384 bits (`P-256`, `Ed25519`, and related), pinned cipher lists, and TLS versions that cannot negotiate a hybrid group. RSA-2048 and `P-384` stay inventory until their catalog dates say otherwise. Hybrid ML-KEM and the approved PQC signatures stay allowed.
 
-## Rust on this machine
+## Supported languages
 
-Rust is already installed with rustup. The binaries live in `~/.cargo/bin`. A new shell needs:
+The scanner only opens files with these suffixes. Files larger than 1 MB, non-UTF-8 files, and symlinks are skipped. Directories named `.git`, `node_modules`, `target`, `dist`, `build`, `.venv`, and similar dependency or build folders are skipped as well.
+
+| Language or format | Files | How it is read |
+| --- | --- | --- |
+| Python | `.py` | Tree-sitter AST |
+| Go | `.go` | Tree-sitter AST |
+| Rust | `.rs` | Tree-sitter AST |
+| JavaScript | `.js`, `.jsx` | Tree-sitter AST |
+| TypeScript | `.ts`, `.tsx` | Tree-sitter AST |
+| Java | `.java` | Tree-sitter AST |
+| C | `.c`, `.h` | Tree-sitter AST |
+| C++ | `.cc`, `.cpp` | Tree-sitter AST |
+| JSON | `.json` | Tree-sitter AST |
+| Shell | `.sh` | Tree-sitter AST |
+| Kotlin | `.kt` | Comment-stripped text |
+| C# | `.cs` | Comment-stripped text |
+| Ruby | `.rb` | Comment-stripped text |
+| PHP | `.php` | Comment-stripped text |
+| Swift | `.swift` | Comment-stripped text |
+| Terraform | `.tf` | Comment-stripped text |
+| YAML | `.yml`, `.yaml` | Comment-stripped text |
+| TOML | `.toml` | Comment-stripped text |
+| Config | `.conf`, `.cnf`, `.ini`, `.properties`, `.gradle`, `.xml` | Comment-stripped text |
+
+AST scanning is what makes a note such as `// Do not use RSA-2048` stay out of the inventory, and what lets `const k = "P-256"; ecdsa.New(k)` be reported at the call.
+
+## Install and run locally
+
+The crate builds with a current stable Rust toolchain.
 
 ```bash
-. "$HOME/.cargo/env"
-rustc --version
+cargo build --release --locked
+./target/release/pqgate --help
+```
+
+From a checkout you can also run the CLI through Cargo:
+
+```bash
+cargo run --locked -- --help
+cargo run --locked -- scan fixtures/sample --shelf-years 15
 ```
 
 ## Commands
 
 ```bash
-cargo test
-cargo fmt
-cargo clippy --all-targets -- -D warnings
+# Inventory every finding
+pqgate scan .
+pqgate scan . --format sarif
+pqgate scan . --format cbom
+pqgate scan . --json
 
-cargo run -- scan fixtures/sample --shelf-years 15
-cargo run -- scan fixtures/sample --format sarif
-cargo run -- baseline fixtures/sample -o pqgate-baseline.json
-cargo run -- gate fixtures/sample --baseline pqgate-baseline.json
-cargo run -- policy
-cargo run -- sync
-cargo run -- scan fixtures/sample --as-of 2028-01-01
+# Snapshot currently blocked fingerprints, then fail only on new ones
+pqgate baseline . -o pqgate-baseline.json
+pqgate gate . --baseline pqgate-baseline.json
+
+# Inspect or refresh the policy
+pqgate policy
+pqgate sync
+pqgate scan . --as-of 2028-01-01
 ```
 
-`sync` downloads the NIST `crypto-status.json` catalog and writes `.pqgate/policy.json`. Pass `--from` with a local catalog or another URL. `--policy` selects a policy file, a NIST catalog, or the bundled id `nist-2026-12-30`.
+`--shelf-years` is the years the protected data must stay secret. Unknown shelf life is treated as a long-lived secret when ranking harvest-now-decrypt-later risk. `--strict-hndl` also fails new high harvest-now-decrypt-later findings.
 
-To add a detector after a new recommendation, edit the `rules` list in the policy file and keep the `nist` mapping pointed at the catalog record. The next `sync` keeps those detectors and refreshes the dates.
+`--policy` selects a policy file, a NIST catalog, or the bundled id `nist-2026-12-30`. Without `--policy`, `pqgate` loads `.pqgate/policy.json` when that file exists, then the bundled policy. `--as-of YYYY-MM-DD` evaluates the same catalog on another date, so a later disallowance can be tested before that day arrives.
 
-## Already in the tree
+`sync` downloads the NIST `crypto-status.json` catalog and writes `.pqgate/policy.json`. Pass `--from` with a local catalog or another URL. To add a detector after a new recommendation, edit the `rules` list in the policy file and keep the `nist` mapping pointed at the catalog record. The next `sync` keeps those detectors and refreshes the dates.
 
-`action.yml` is the composite GitHub Action, and `.github/workflows/ci.yml` runs fmt, clippy, and tests. `pqgate-baseline.json` and `.pqgate/` are gitignored local outputs. The product brief is `pqgate_product_go_to_market_brief.md`.
+Exit status is `0` for a successful scan or a clean gate, `1` when `gate` finds a new blocked configuration, and `2` for a usage or policy error.
+
+## GitHub Action
+
+This repository is private, so a consuming repository needs access to `SpektrNO/pqgate`. Pin a `v*` tag. When that tag’s `action.yml` includes the release download, the Action fetches the matching platform binary and checks it against `SHA256SUMS`. If no matching asset exists, it builds from source. The published `v0.1.0` Action builds from source.
+
+Commit `pqgate-baseline.json` in the scanned repository, then run the default `gate` command on pull requests:
+
+```yaml
+name: pqgate
+
+on:
+  pull_request:
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: SpektrNO/pqgate@v0.1.0
+        with:
+          command: gate
+          paths: .
+          baseline: pqgate-baseline.json
+```
+
+Useful inputs: `command` (`scan`, `baseline`, `gate`, `policy`, or `sync`), `paths`, `baseline`, `shelf-years`, `strict-hndl`, `json`, `policy`, and `as-of`.
+
+A `v*` tag runs `.github/workflows/release.yml`, which builds Linux, macOS, and Windows binaries for x86_64 and ARM64 and attaches them to the GitHub release. `.github/workflows/ci.yml` runs fmt, clippy, and tests on this repository.
+
+## Development
+
+```bash
+cargo fmt --all
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked --all-targets
+```
+
+`pqgate-baseline.json` and `.pqgate/` are gitignored local outputs. The product brief is `pqgate_product_go_to_market_brief.md`.
