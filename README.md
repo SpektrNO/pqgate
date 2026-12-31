@@ -117,4 +117,4 @@ cargo clippy --all-targets --locked -- -D warnings
 cargo test --locked --all-targets
 ```
 
-`pqgate-baseline.json` and `.pqgate/` are gitignored local outputs. The product brief is `pqgate_product_go_to_market_brief.md`.
+`pqgate-baseline.json` and `.pqgate/` are gitignored local outputs. Architecture is documented in `docs/architecture.md`.
