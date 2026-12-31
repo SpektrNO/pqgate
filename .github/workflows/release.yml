@@ -82,7 +82,7 @@ jobs:
             notes="$tag"
           fi
 
-          draft="$(gh api "repos/${GITHUB_REPOSITORY}/releases" --paginate --jq --arg tag "$tag" '.[] | select(.tag_name == $tag) | .draft')"
+          draft="$(TAG="$tag" gh api "repos/${GITHUB_REPOSITORY}/releases" --paginate --jq '.[] | select(.tag_name == env.TAG) | .draft')"
           if [[ -z "$draft" ]]; then
             gh release create "$tag" --repo "$GITHUB_REPOSITORY" --title "$tag" --notes "$notes" --draft
           elif [[ "$draft" != "true" ]]; then
